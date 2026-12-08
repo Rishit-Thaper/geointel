@@ -1,0 +1,199 @@
+erDiagram
+    users {
+        uuid id PK
+        varchar email
+        text password_hash
+        boolean is_active
+    }
+    organizations {
+        uuid id PK
+        varchar name
+        varchar slug
+        varchar industry
+    }
+    organization_members {
+        uuid id PK
+        uuid organization_id
+        uuid user_id
+        text role
+    }
+    auth_sessions {
+        uuid id PK
+        uuid user_id
+        text token_hash
+        timestamptz absolute_expires_at
+        timestamptz revoked_at
+    }
+    workspaces {
+        uuid id PK
+        uuid organization_id
+        uuid created_by
+        jsonb map_config
+        bigint lock_version
+    }
+    workspace_layers {
+        uuid id PK
+        uuid organization_id
+        uuid workspace_id
+        uuid dataset_version_id
+        jsonb style
+        jsonb filters
+        integer sort_order
+    }
+    datasets {
+        uuid id PK
+        uuid organization_id
+        uuid created_by
+        text category
+    }
+    dataset_versions {
+        uuid id PK
+        uuid organization_id
+        uuid dataset_id
+        integer version_number
+        text storage_key
+        text sha256
+        text source_crs
+        text status
+        geometry bounds
+    }
+    dataset_features {
+        uuid id PK
+        uuid organization_id
+        uuid dataset_version_id
+        bigint source_row_number
+        geometry geometry
+        jsonb properties
+    }
+    processing_jobs {
+        uuid id PK
+        uuid organization_id
+        uuid dataset_version_id
+        varchar queue_job_id
+        text status
+        bigint lease_token
+        jsonb attempt_history
+    }
+    ingestion_staging_features {
+        uuid id PK
+        uuid organization_id
+        uuid processing_job_id
+        uuid dataset_version_id
+        bigint attempt_token
+        bigint source_row_number
+        geometry geometry
+    }
+    scenarios {
+        uuid id PK
+        uuid organization_id
+        uuid workspace_id
+        uuid base_dataset_version_id
+        uuid created_by
+        bigint current_revision
+    }
+    scenario_revisions {
+        uuid id PK
+        uuid organization_id
+        uuid scenario_id
+        uuid base_dataset_version_id
+        bigint revision
+        bigint parent_revision
+        uuid request_key
+    }
+    scenario_feature_changes {
+        uuid id PK
+        uuid organization_id
+        uuid scenario_id
+        uuid base_dataset_version_id
+        bigint revision
+        uuid feature_key
+        uuid source_feature_id
+        text change_type
+        geometry proposed_geometry
+        jsonb proposed_properties
+    }
+    analysis_runs {
+        uuid id PK
+        uuid organization_id
+        uuid workspace_id
+        uuid source_version_id
+        uuid target_version_id
+        uuid scenario_id
+        bigint scenario_revision
+        text operation
+        jsonb parameters
+        jsonb engine_metadata
+    }
+    analysis_results {
+        uuid id PK
+        uuid organization_id
+        uuid analysis_run_id
+        uuid source_feature_id
+        uuid scenario_feature_key
+        uuid target_feature_id
+        geometry geometry
+    }
+    export_jobs {
+        uuid id PK
+        uuid organization_id
+        text source_kind
+        uuid dataset_version_id
+        uuid scenario_id
+        bigint scenario_revision
+        uuid analysis_run_id
+        text storage_key
+        text status
+    }
+    outbox_events {
+        uuid id PK
+        uuid organization_id
+        uuid aggregate_id
+        text event_type
+        text dedupe_key
+        jsonb payload
+    }
+    audit_logs {
+        uuid id PK
+        uuid organization_id
+        uuid actor_id
+        text action
+        uuid entity_id
+        jsonb metadata
+    }
+    organizations ||--o{ organization_members : has_members
+    users ||--o{ organization_members : joins
+    users ||--o{ auth_sessions : has_sessions
+    organizations ||--o{ workspaces : owns_workspaces
+    users ||--o{ workspaces : creates_workspaces
+    workspaces ||--o{ workspace_layers : contains_layers
+    dataset_versions ||--o{ workspace_layers : displays
+    organizations ||--o{ datasets : owns_datasets
+    users ||--o{ datasets : uploads
+    datasets ||--o{ dataset_versions : has_versions
+    dataset_versions ||--o{ dataset_features : contains_features
+    dataset_versions ||--o{ processing_jobs : ingests
+    processing_jobs ||--o{ ingestion_staging_features : stages
+    dataset_versions ||--o{ ingestion_staging_features : stages_version
+    workspaces ||--o{ scenarios : contains_scenarios
+    dataset_versions ||--o{ scenarios : bases_scenarios
+    users ||--o{ scenarios : proposes
+    scenarios ||--o{ scenario_revisions : has_revisions
+    dataset_versions ||--o{ scenario_revisions : pins_base
+    scenarios |o--o{ scenario_feature_changes : has_changes
+    dataset_features |o--o{ scenario_feature_changes : overrides
+    workspaces ||--o{ analysis_runs : has_runs
+    dataset_versions ||--o{ analysis_runs : source_input
+    dataset_versions |o--o{ analysis_runs : target_input
+    scenarios |o--o{ analysis_runs : scenario_input
+    analysis_runs |o--o{ analysis_results : has_results
+    dataset_features |o--o{ analysis_results : source_provenance
+    dataset_features |o--o{ analysis_results : target_provenance
+    dataset_versions |o--o{ export_jobs : exports_version
+    scenarios |o--o{ export_jobs : exports_scenario
+    analysis_runs |o--o{ export_jobs : exports_results
+    organizations ||--o{ outbox_events : owns_intent
+    organizations |o--o{ audit_logs : records_activity
+    users |o--o{ audit_logs : acts
+    scenario_revisions ||--o{ scenario_feature_changes : commits_changes
+    scenario_revisions |o--o{ analysis_runs : pins_revision
+    scenario_revisions |o--o{ export_jobs : pins_revision
