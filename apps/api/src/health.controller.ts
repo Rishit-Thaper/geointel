@@ -6,13 +6,18 @@ import {
 } from "@nestjs/common";
 import { DatabaseService } from "./database.service";
 
-@Controller("health")
+@Controller()
 export class HealthController {
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
   ) {}
 
-  @Get()
+  @Get("live")
+  live() {
+    return { status: "ok" };
+  }
+
+  @Get("health")
   async check() {
     try {
       await this.database.check();

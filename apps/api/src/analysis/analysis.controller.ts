@@ -14,6 +14,7 @@ import {
 import { AuthGuard, type SignedInRequest } from "../accounts/http-auth";
 import { field, uuid } from "../validation";
 import { AnalysisService } from "./analysis.service";
+import { AnalysisJobsService } from "./analysis-jobs.service";
 import { parseSpatialCheck } from "./spatial-check";
 
 @Controller("enterprises/:id/analysis")
@@ -21,7 +22,34 @@ import { parseSpatialCheck } from "./spatial-check";
 export class AnalysisController {
   constructor(
     @Inject(AnalysisService) private readonly analysis: AnalysisService,
+    @Inject(AnalysisJobsService) private readonly jobs: AnalysisJobsService,
   ) {}
+
+  @Post("jobs")
+  @HttpCode(202)
+  submitJob(
+    @Req() request: SignedInRequest,
+    @Param("id") id: string,
+    @Body() body: unknown,
+  ) {
+    const { sourceId, targetId, check } = this.parseInput(body);
+    return this.jobs.submit(
+      request.accountId,
+      uuid(id),
+      sourceId,
+      targetId,
+      check,
+    );
+  }
+
+  @Get("jobs/:jobId")
+  job(
+    @Req() request: SignedInRequest,
+    @Param("id") id: string,
+    @Param("jobId") jobId: string,
+  ) {
+    return this.jobs.status(request.accountId, uuid(id), uuid(jobId));
+  }
 
   @Get("sessions")
   sessions(@Req() request: SignedInRequest, @Param("id") id: string) {

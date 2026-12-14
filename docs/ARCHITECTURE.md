@@ -9,6 +9,9 @@ flowchart LR
   Browser[Browser] --> Web[Next.js and MapLibre]
   Web --> API[NestJS API]
   API --> DB[(PostgreSQL and PostGIS)]
+  API --> Queue[(Redis and BullMQ)]
+  Queue --> Worker[Analysis worker]
+  Worker --> DB
 ```
 
 The browser calls `/api/*` on the web origin. Next.js proxies those requests to NestJS. NestJS owns validation, authentication, enterprise authorization, dataset operations, spatial queries, scenarios, and exports. PostGIS owns geographic storage and spatial calculations.
@@ -23,7 +26,7 @@ The browser calls `/api/*` on the web origin. Next.js proxies those requests to 
 6. Scenarios: proposed point changes stored separately from original features.
 7. Exports: original or proposed data as CSV or GeoJSON.
 
-No Python service, Redis, BullMQ, or background worker is part of the current design. Large or slow imports would require revisiting synchronous processing.
+When `REDIS_URL` is set, the API starts a BullMQ producer and a worker in the same process. The API records each requested analysis in PostGIS and sends its ID through Redis. The worker runs the existing spatial query and writes the result back to PostGIS. GeoIntel can recover unfinished database records when Redis comes back. Uploads, saved-session creation, scenarios, and downloads still run in their existing request flows.
 
 ## Current implementation
 

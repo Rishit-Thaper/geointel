@@ -56,6 +56,10 @@ Create a **Free Web Service** from the same GitHub repo. Use the **Node** runtim
 
 The start command applies pending migrations before the API listens. In the Render logs, confirm the migrations complete, then open `https://<your-api>.onrender.com/api/health`. Expect `status: ok`, `database: connected`, and `postgis: available`. [Render Node version settings](https://render.com/docs/node-version)
 
+### Enable BullMQ
+
+Create a **Free Key Value** instance in the same Render region as the API and choose the `noeviction` memory policy. Set the API's `REDIS_URL` to its internal connection URL, then redeploy. The API runs the worker in the same web service. Use `/api/live` for a lightweight uptime check and `/api/health` when you want to verify PostGIS. The worker can resume unfinished runs from PostGIS after Redis reconnects or Render wakes up. [Render Key Value](https://render.com/docs/key-value) · [Render Free limits](https://render.com/docs/free)
+
 ## 5. Connect the frontend
 
 In Vercel's **Production** environment variables, set `API_INTERNAL_URL` to the Render service origin, such as `https://geointel-api-example.onrender.com`, with no trailing `/api`. Redeploy production. The existing Next.js rewrite sends browser requests from `/api/*` to Render while keeping the browser on the Vercel domain for login cookies. Keep `DATABASE_URL` and `JWT_SECRET` in Render. [Vercel environment variables](https://vercel.com/docs/environment-variables) · [Vercel rewrites](https://vercel.com/docs/rewrites)

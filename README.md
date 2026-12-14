@@ -31,6 +31,16 @@ Open [GeoIntel](http://localhost:3000). The [health check](http://localhost:3000
 
 Follow the [free deployment guide](docs/DEPLOYMENT.md) for Vercel, Render, and Neon.
 
+## Run the analysis queue locally
+
+Start Redis in a separate terminal with Docker.
+
+```sh
+docker run --rm --name geointel-redis -p 127.0.0.1:6379:6379 redis:8 redis-server --maxmemory-policy noeviction
+```
+
+Set `REDIS_URL=redis://127.0.0.1:6379` in the API's environment or the root `.env`. Run `pnpm db:migrate`, restart `pnpm dev:api`, and run Spatial Analysis from the web app. The API starts the worker automatically. See the [analysis guide](docs/modules/analysis.md#background-analysis).
+
 ## Try the demo
 
 1. **Set up your workspace.** Create an account and an enterprise. To join an existing enterprise, ask an owner or admin to add your registered email in **Enterprise Management → Members**, then select **Check for access** on the setup page.
@@ -53,6 +63,8 @@ pnpm build
 ```sh
 GEOINTEL_TEST_DATABASE_URL='postgresql://USER:PASSWORD@127.0.0.1:5433/geointel_test' pnpm test:integration
 ```
+
+Set `GEOINTEL_TEST_REDIS_URL` to a test Redis instance to include the background worker and queue recovery checks.
 
 The integration test starts its own API, applies migrations to the supplied database, and cleans up the accounts and enterprises it creates.
 

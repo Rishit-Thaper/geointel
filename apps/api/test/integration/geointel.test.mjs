@@ -8,6 +8,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { Client } from "pg";
 
 const databaseUrl = process.env.GEOINTEL_TEST_DATABASE_URL;
+const redisUrl = process.env.GEOINTEL_TEST_REDIS_URL;
 if (!databaseUrl)
   throw new Error(
     "Set GEOINTEL_TEST_DATABASE_URL to a dedicated PostGIS test database.",
@@ -82,6 +83,8 @@ test("GeoIntel API workflow and enterprise isolation", {
     API_PORT: String(port),
     APP_ORIGIN: origin,
     JWT_SECRET: randomBytes(32).toString("hex"),
+    REDIS_URL: redisUrl ?? "",
+    REDIS_PREFIX: `geointel-test-${randomUUID()}`,
   };
 
   execFileSync(process.execPath, ["scripts/migrate.mjs"], {
@@ -463,6 +466,65 @@ test("GeoIntel API workflow and enterprise isolation", {
         ),
         [revised],
       );
+    },
+  );
+
+  await t.test(
+    "analysis jobs match the direct result and recover from a missing queue entry",
+    async () => {
+      const path = `/enterprises/${enterprise.id}/analysis`;
+      const input = {
+        sourceDatasetId: source.id,
+        targetDatasetId: reference.id,
+        operation: "intersection",
+      };
+      const direct = await owner.request(path, 200, json(input));
+      if (!redisUrl) {
+        const response = await owner.request(`${path}/jobs`, 202, json(input));
+        assert.deepEqual(response, { status: "completed", result: direct });
+        return;
+      }
+      async function completed(id) {
+        const deadline = Date.now() + 23000;
+        while (Date.now() < deadline) {
+          const job = await owner.request(`${path}/jobs/${id}`, 200);
+          if (job.status === "completed") return job.result;
+          assert.notEqual(job.status, "failed", job.error);
+          await delay(150);
+        }
+        assert.fail("Queued analysis did not complete");
+      }
+
+      const db = new Client({ connectionString: databaseUrl });
+      await db.connect();
+      let id;
+      try {
+        // A previous worker lost its Redis job before writing a result.
+        const {
+          rows: [job],
+        } = await db.query(
+          `INSERT INTO analysis_jobs (
+             enterprise_id, account_id, source_dataset_id, target_dataset_id,
+             spatial_check, status, attempt_count, updated_at
+           ) VALUES ($1, $2, $3, $4, $5, 'running', 1, now() - interval '1 minute')
+           RETURNING id`,
+          [
+            enterprise.id,
+            ids.accounts[0],
+            source.id,
+            reference.id,
+            { operation: "intersection" },
+          ],
+        );
+        id = job.id;
+      } finally {
+        await db.end();
+      }
+      const accepted = await owner.request(`${path}/jobs`, 202, json(input));
+      assert.equal(accepted.status, "queued");
+      await other.request(`${path}/jobs/${accepted.id}`, 404);
+      assert.deepEqual(await completed(accepted.id), direct);
+      assert.deepEqual(await completed(id), direct);
     },
   );
 

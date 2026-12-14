@@ -1,9 +1,9 @@
-import { Injectable, type OnModuleDestroy } from "@nestjs/common";
+import { Injectable, type OnApplicationShutdown } from "@nestjs/common";
 import { Pool, type PoolClient, type QueryResultRow } from "pg";
 import { appConfig } from "./config";
 
 @Injectable()
-export class DatabaseService implements OnModuleDestroy {
+export class DatabaseService implements OnApplicationShutdown {
   private readonly pool = new Pool({ connectionString: appConfig.databaseUrl });
 
   query<Row extends QueryResultRow>(sql: string, params: unknown[] = []) {
@@ -34,7 +34,7 @@ export class DatabaseService implements OnModuleDestroy {
       });
   }
 
-  async onModuleDestroy(): Promise<void> {
+  async onApplicationShutdown(): Promise<void> {
     await this.pool.end();
   }
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { api, apiResponse, post } from "../account-api";
+import { ApiError, api, apiResponse, post } from "../account-api";
 import { downloadFile } from "../download-file";
 import { useWorkspace } from "../workspace";
 import { type DatasetFeatures, DatasetMap, type MapLayer } from "./dataset-map";
@@ -37,6 +37,11 @@ interface SavedSession extends Omit<SessionSummary, "operation"> {
   result: AnalysisResult;
 }
 
+type AnalysisJob =
+  | { id: string; status: "queued" | "running" }
+  | { status: "completed"; result: AnalysisResult }
+  | { status: "failed"; error: string };
+
 export function DatasetWorkspace({
   enterpriseId,
   mode,
@@ -49,7 +54,11 @@ export function DatasetWorkspace({
   const path = `/enterprises/${enterpriseId}/datasets`;
   const analysisPath = `/enterprises/${enterpriseId}/analysis`;
   const isAnalysis = mode === "analysis";
-  const { registerLeaveGuard } = useWorkspace();
+  const { account, registerLeaveGuard } = useWorkspace();
+  const jobStorageKey = `geointel:analysis-job:${account?.id}:${enterpriseId}`;
+  const [pendingJob, setPendingJob] = useState<string | null>(null);
+  const [analysisProgress, setAnalysisProgress] = useState("");
+  const analysisRequest = useRef<AbortController | null>(null);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [opened, setOpened] = useState<SessionSummary | null>(null);
   const [editorKey, setEditorKey] = useState(0);
@@ -156,8 +165,10 @@ export function DatasetWorkspace({
     }
   }
 
-  async function loadLayer(dataset: Dataset) {
-    const data = await api<DatasetFeatures>(`${path}/${dataset.id}/features`);
+  async function loadLayer(dataset: Dataset, signal?: AbortSignal) {
+    const data = await api<DatasetFeatures>(`${path}/${dataset.id}/features`, {
+      signal,
+    });
     return { id: dataset.id, name: dataset.name, data };
   }
 
@@ -183,7 +194,10 @@ export function DatasetWorkspace({
     });
   }
 
-  async function displayAnalysis(analysis: AnalysisResult) {
+  async function displayAnalysis(
+    analysis: AnalysisResult,
+    signal?: AbortSignal,
+  ) {
     const sources = datasets.filter(
       (dataset) =>
         dataset.id === analysis.sourceDatasetId ||
@@ -192,8 +206,9 @@ export function DatasetWorkspace({
     const additions = await Promise.all(
       sources
         .filter((dataset) => !layers.some((layer) => layer.id === dataset.id))
-        .map(loadLayer),
+        .map((dataset) => loadLayer(dataset, signal)),
     );
+    if (signal?.aborted) return;
     const visible = [
       ...layers.filter((layer) =>
         sources.some((dataset) => dataset.id === layer.id),
@@ -244,10 +259,81 @@ export function DatasetWorkspace({
     setResult({ ...analysis, featureNames });
   }
 
-  function analyze(input: AnalysisInput) {
+  useEffect(() => {
+    if (!isAnalysis || !account?.id) return;
+    try {
+      setPendingJob(sessionStorage.getItem(jobStorageKey));
+    } catch {
+      // Analysis still works when browser storage is disabled.
+    }
+    return () => analysisRequest.current?.abort();
+  }, [isAnalysis, account?.id, jobStorageKey]);
+
+  function rememberJob(id: string | null) {
+    setPendingJob(id);
+    try {
+      if (id) sessionStorage.setItem(jobStorageKey, id);
+      else sessionStorage.removeItem(jobStorageKey);
+    } catch {
+      // The current page can still keep polling.
+    }
+  }
+
+  function analyze(input: AnalysisInput | string) {
+    const controller = new AbortController();
+    analysisRequest.current?.abort();
+    analysisRequest.current = controller;
+    const { signal } = controller;
     void run(async () => {
-      const analysis = await api<AnalysisResult>(analysisPath, post(input));
-      await displayAnalysis(analysis);
+      setAnalysisProgress("Submitting analysis…");
+      try {
+        const jobPath = `${analysisPath}/jobs`;
+        let job: AnalysisJob =
+          typeof input === "string"
+            ? await api<AnalysisJob>(`${jobPath}/${input}`, { signal })
+            : await api<AnalysisJob>(jobPath, { ...post(input), signal });
+        const deadline = Date.now() + 180_000;
+        while (job.status === "queued" || job.status === "running") {
+          const id = job.id;
+          rememberJob(id);
+          setAnalysisProgress(
+            job.status === "queued"
+              ? "Analysis queued…"
+              : "Running spatial analysis…",
+          );
+          if (Date.now() >= deadline)
+            throw new Error(
+              "Analysis is still pending. Check the result again in a moment.",
+            );
+          await new Promise<void>((resolve) =>
+            window.setTimeout(resolve, 2500),
+          );
+          if (signal.aborted) return;
+          job = await api<AnalysisJob>(`${jobPath}/${id}`, { signal });
+        }
+        if (job.status === "failed") {
+          rememberJob(null);
+          throw new Error(job.error ?? "Analysis failed.");
+        }
+        if (job.status === "completed") {
+          await displayAnalysis(job.result, signal);
+          if (!signal.aborted) rememberJob(null);
+        }
+      } catch (failure) {
+        if (signal.aborted) return;
+        if (
+          typeof input === "string" &&
+          failure instanceof ApiError &&
+          failure.status === 404
+        )
+          rememberJob(null);
+        throw failure;
+      } finally {
+        if (analysisRequest.current === controller) {
+          analysisRequest.current = null;
+          setAnalysisProgress("");
+        }
+      }
     });
   }
 
@@ -608,7 +694,16 @@ export function DatasetWorkspace({
               </dialog>
             </>
           )}
-          {busy && <p role="status">Working…</p>}
+          {busy && <p role="status">{analysisProgress || "Working…"}</p>}
+          {pendingJob && !busy && !result && (
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => analyze(pendingJob)}
+            >
+              Check pending analysis
+            </button>
+          )}
           {error && <p role="alert">{error}</p>}
           {loadFailed && (
             <button

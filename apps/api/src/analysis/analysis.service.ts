@@ -185,7 +185,7 @@ export class AnalysisService {
     });
   }
 
-  private async datasetPair(
+  async datasetPair(
     client: PoolClient,
     enterpriseId: string,
     sourceId: string,

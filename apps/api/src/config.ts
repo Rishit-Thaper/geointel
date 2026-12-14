@@ -22,6 +22,10 @@ if (!jwtSecret || Buffer.byteLength(jwtSecret) < 32) {
 }
 
 const origin = new URL(process.env.APP_ORIGIN ?? "http://localhost:3000");
+const redisUrl = process.env.REDIS_URL?.trim();
+if (redisUrl && !/^rediss?:\/\//.test(redisUrl)) {
+  throw new Error("REDIS_URL must start with redis:// or rediss://");
+}
 if (
   origin.protocol !== "https:" &&
   !(
@@ -38,4 +42,6 @@ export const appConfig = {
   secureCookies: origin.protocol === "https:",
   port,
   databaseUrl: process.env.DATABASE_URL,
+  redisUrl,
+  redisPrefix: process.env.REDIS_PREFIX?.trim() || "geointel",
 };

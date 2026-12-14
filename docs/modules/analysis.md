@@ -17,6 +17,12 @@ For a demo, upload `solar-sites.csv` and `reference-areas.geojson`, then run int
 
 The Spatial Analysis page requires two distinct datasets and disables the source dataset in the reference dropdown. Layer checkboxes control display only.
 
+## Background analysis
+
+Set `REDIS_URL` to enable the BullMQ worker. **Run analysis** creates a durable run in PostGIS through `POST /api/enterprises/:id/analysis/jobs`. The worker looks up the run by ID, checks enterprise access again, and uses the same intersection or proximity query as the synchronous endpoint. The browser polls `GET /api/enterprises/:id/analysis/jobs/:jobId` until it can display the result. Only the account that submitted the run can check its status while it still belongs to the enterprise.
+
+The worker handles one spatial run at a time and retries transient failures. It checks for unfinished runs when Redis connects or the worker handles a job, and keeps checking while unfinished work remains. Once the queue is clear, it stops querying PostGIS until the next job or Redis reconnect. If you refresh during a run, choose **Check pending analysis** to reopen it from the same browser tab. With `REDIS_URL` unset, the submit action runs synchronously for local development.
+
 Matching Features lists each matched source and its matching references by name. The API returns reference IDs alongside the source IDs. The panel shows up to 20 references per source and indicates when more matched. The source count and map highlight still include every matching source. Unnamed features are labeled by their position in the dataset.
 
 **Download report (CSV)** exports a row for every matching source and reference pair, including matches beyond the map panel's preview. It includes the dataset and feature names, site code, reference ID, and operation. Proximity reports include the threshold and minimum geometry-to-geometry distance in metres, rounded to two decimal places. For source datasets without site codes, the report uses a row code such as `ROW-0001`. Reports are limited to 100,000 pairs.
