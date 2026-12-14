@@ -1,0 +1,22 @@
+{
+  "name": "geointel",
+  "private": true,
+  "packageManager": "pnpm@10.33.2",
+  "scripts": {
+    "dev:web": "pnpm --filter @geointel/web dev",
+    "dev:api": "pnpm --filter @geointel/api dev",
+    "build": "pnpm -r build",
+    "lint": "biome check apps/api/src apps/api/test apps/api/scripts apps/api/package.json apps/web/app apps/web/test apps/web/next.config.ts apps/web/package.json",
+    "format": "biome check --write apps/api/src apps/api/test apps/api/scripts apps/api/package.json apps/web/app apps/web/test apps/web/next.config.ts apps/web/package.json",
+    "typecheck": "pnpm -r typecheck",
+    "db:migrate": "pnpm --filter @geointel/api db:migrate",
+    "test": "pnpm -r test",
+    "test:integration": "pnpm --filter @geointel/api test:integration"
+  },
+  "engines": {
+    "node": ">=24.7.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10"
+  }
+}

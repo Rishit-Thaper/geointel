@@ -1,0 +1,21 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": { "name": "Demo flood zone", "category": "flood", "synthetic": true },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[76.765, 30.739], [76.788, 30.739], [76.788, 30.756], [76.765, 30.756], [76.765, 30.739]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "name": "Demo restricted area", "category": "restricted", "synthetic": true },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[76.805, 30.718], [76.826, 30.718], [76.826, 30.737], [76.805, 30.737], [76.805, 30.718]]]
+      }
+    }
+  ]
+}
